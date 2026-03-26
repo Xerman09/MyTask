@@ -1,0 +1,99 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+model User {
+  id              String           @id @db.Uuid
+  email           String           @unique
+  full_name       String?
+  avatar_url      String?
+  role_id         String?          @db.Uuid
+  is_active       Boolean          @default(true)
+  created_at      DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime         @default(now()) @db.Timestamptz(6)
+  
+  role            Role?            @relation(fields: [role_id], references: [id], onDelete: SetNull)
+  user_permissions UserPermission[]
+  audit_logs      AuditLog[]
+
+  // Self-referencing relationship for who granted permissions
+  granted_permissions UserPermission[] @relation("GrantedBy")
+
+  @@map("users")
+}
+
+model Role {
+  id              String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name            String           @unique
+  description     String?
+  hierarchy_level Int              @default(100)
+  created_at      DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime         @default(now()) @db.Timestamptz(6)
+  
+  users           User[]
+  role_permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id              String           @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  code            String           @unique
+  description     String?
+  category        String?
+  created_at      DateTime         @default(now()) @db.Timestamptz(6)
+  
+  role_permissions RolePermission[]
+  user_permissions UserPermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id            String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  role_id       String     @db.Uuid
+  permission_id String     @db.Uuid
+  created_at    DateTime   @default(now()) @db.Timestamptz(6)
+  
+  role          Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@unique([role_id, permission_id])
+  @@map("role_permissions")
+}
+
+model UserPermission {
+  id            String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id       String     @db.Uuid
+  permission_id String     @db.Uuid
+  granted_by    String?    @db.Uuid
+  created_at    DateTime   @default(now()) @db.Timestamptz(6)
+  
+  user          User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+  grantor       User?      @relation("GrantedBy", fields: [granted_by], references: [id], onDelete: SetNull)
+
+  @@unique([user_id, permission_id])
+  @@map("user_permissions")
+}
+
+model AuditLog {
+  id          String   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  actor_id    String?  @db.Uuid
+  action      String
+  target_type String?
+  target_id   String?  @db.Uuid
+  metadata    Json     @default("{}")
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  
+  actor       User?    @relation(fields: [actor_id], references: [id], onDelete: SetNull)
+
+  @@map("audit_logs")
+}
